@@ -29,6 +29,8 @@ const OVERRIDE_KEYS = [
   "ZOHO_REFRESH_TOKEN",
   "ZOHO_ACCOUNTS_URL",
   "ZOHO_API_DOMAIN",
+  "TURNSTILE_SECRET",
+  "TURNSTILE_HOSTNAMES",
 ];
 
 function parseDevVars(content) {

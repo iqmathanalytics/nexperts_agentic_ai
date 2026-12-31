@@ -9,6 +9,9 @@ type LazyWhenVisibleProps = {
   className?: string;
 };
 
+/** Fired before in-page hash jumps so reserved placeholders can expand first. */
+export const LAZY_MOUNT_ALL_EVENT = "nexperts:lazy-mount-all";
+
 /** Mount children only when near the viewport — keeps above-the-fold JS lean. */
 export function LazyWhenVisible({
   children,
@@ -20,6 +23,13 @@ export function LazyWhenVisible({
   const [show, setShow] = useState(false);
 
   useEffect(() => {
+    const mount = () => setShow(true);
+    window.addEventListener(LAZY_MOUNT_ALL_EVENT, mount);
+    return () => window.removeEventListener(LAZY_MOUNT_ALL_EVENT, mount);
+  }, []);
+
+  useEffect(() => {
+    if (show) return;
     const el = ref.current;
     if (!el) return;
     if (typeof IntersectionObserver === "undefined") {
@@ -37,7 +47,7 @@ export function LazyWhenVisible({
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [rootMargin]);
+  }, [rootMargin, show]);
 
   return (
     <div

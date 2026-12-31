@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
+import { hashIdFromHref, scrollToHashId } from "@/lib/scroll-to-hash";
 import Nav from "@/components/landing/Nav";
 import Hero from "@/components/landing/Hero";
 import Stats from "@/components/landing/Stats";
@@ -58,6 +59,31 @@ const Index = () => {
     ensureMeta("robots", LANDING_ROBOTS);
     ensureLink("canonical", LANDING_CANONICAL_URL);
 
+    const onHashClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const link = target.closest("a");
+      if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      const id = hashIdFromHref(link.getAttribute("href"));
+      if (!id) return;
+      event.preventDefault();
+      history.replaceState(null, "", `#${id}`);
+      void scrollToHashId(id);
+    };
+
+    const onHashChange = () => {
+      const id = window.location.hash.replace(/^#/, "");
+      if (id) void scrollToHashId(id);
+    };
+
+    document.addEventListener("click", onHashClick);
+    window.addEventListener("hashchange", onHashChange);
+    if (window.location.hash.length > 1) {
+      void scrollToHashId(window.location.hash.slice(1), "auto");
+    }
+
     for (const [property, content] of [
       ["og:title", LANDING_PAGE_TITLE],
       ["og:description", LANDING_META_DESCRIPTION],
@@ -71,6 +97,11 @@ const Index = () => {
       }
       m.content = content;
     }
+
+    return () => {
+      document.removeEventListener("click", onHashClick);
+      window.removeEventListener("hashchange", onHashChange);
+    };
   }, []);
 
   return (

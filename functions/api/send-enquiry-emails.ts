@@ -7,6 +7,7 @@ import {
 } from "../lib/gsheet-webhook";
 import { programmePageFromCourse } from "../lib/programme-page";
 import { upsertEnquiryLead, type ZohoEnv } from "../lib/zoho-crm";
+import { clientIpFromRequest, verifyTurnstileToken, type TurnstileEnv } from "../lib/turnstile";
 
 /**
  * Cloudflare Pages Function — sends enquiry acknowledgement (Brevo) to the visitor
@@ -24,17 +25,18 @@ import { upsertEnquiryLead, type ZohoEnv } from "../lib/zoho-crm";
  *   ZOHO_ACCOUNTS_URL / ZOHO_API_DOMAIN — match your Zoho data centre
  */
 
-type Env = ZohoEnv & {
-  BREVO_API_KEY: string;
-  BREVO_SENDER_EMAIL?: string;
-  BREVO_SENDER_NAME?: string;
-  ENQUIRY_LEAD_EMAIL?: string;
-  ENQUIRY_GSHEET_WEBHOOK_URL?: string;
-  PAYMENTS_GSHEET_WEBHOOK_URL?: string;
-  GSHEET_WEBHOOK_URL?: string;
-  SITE_PUBLIC_URL?: string;
-  ALLOWED_ORIGINS?: string;
-};
+type Env = ZohoEnv &
+  TurnstileEnv & {
+    BREVO_API_KEY: string;
+    BREVO_SENDER_EMAIL?: string;
+    BREVO_SENDER_NAME?: string;
+    ENQUIRY_LEAD_EMAIL?: string;
+    ENQUIRY_GSHEET_WEBHOOK_URL?: string;
+    PAYMENTS_GSHEET_WEBHOOK_URL?: string;
+    GSHEET_WEBHOOK_URL?: string;
+    SITE_PUBLIC_URL?: string;
+    ALLOWED_ORIGINS?: string;
+  };
 
 function parseAllowed(env: Env): string[] {
   const raw =
@@ -390,11 +392,27 @@ export async function onRequestPost({ request, env }: { request: Request; env: E
     course?: string;
     programmePage?: string;
     channel?: string;
+    turnstileToken?: string;
+    turnstileAction?: string;
+    "cf-turnstile-response"?: string;
   };
   try {
     body = (await request.json()) as typeof body;
   } catch {
     return Response.json({ error: "Invalid JSON body." }, { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
+  }
+
+  const turnstile = await verifyTurnstileToken({
+    env,
+    token: body.turnstileToken || body["cf-turnstile-response"],
+    action: body.turnstileAction,
+    remoteip: clientIpFromRequest(request),
+  });
+  if (!turnstile.ok) {
+    return Response.json(
+      { error: "Please complete the captcha and try again." },
+      { status: 403, headers: { ...cors, "Content-Type": "application/json" } },
+    );
   }
 
   const name = String(body.name || "").trim().slice(0, 200);

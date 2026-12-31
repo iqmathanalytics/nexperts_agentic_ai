@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { CONTACT_EMAIL, CONTACT_MAILTO } from "@/lib/contact";
@@ -11,6 +11,8 @@ import { normalizeMalaysiaPhone } from "@/lib/phone";
 import { GENERATIVE_AI_CORPORATE_PROGRAMME } from "@/lib/programme-source";
 import { trackConversion, trackEvent } from "@/lib/analytics";
 import { WHATSAPP_HREF } from "@/lib/whatsapp";
+import { TURNSTILE_ACTIONS } from "@/lib/turnstile";
+import TurnstileField, { type TurnstileFieldHandle } from "@/components/landing/TurnstileField";
 
 const MIN_LOADING_MS = 1100;
 
@@ -54,6 +56,7 @@ async function logCorporateLeadToSheet(fields: ReturnType<typeof buildCorporateL
 const CorporateEnquire = () => {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  const turnstileRef = useRef<TurnstileFieldHandle>(null);
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -63,9 +66,14 @@ const CorporateEnquire = () => {
     const phone = normalizeMalaysiaPhone(phoneLocal);
     const email = String(fd.get("email") || "").trim();
     const message = String(fd.get("message") || "").trim();
+    const turnstileToken = turnstileRef.current?.getToken() || "";
 
     if (!name || !phone || !email.includes("@")) {
       toast.error("Please fill in your name, Malaysian mobile number, and a valid email.");
+      return;
+    }
+    if (!turnstileToken) {
+      toast.error("Please complete the captcha and try again.");
       return;
     }
 
@@ -96,6 +104,8 @@ const CorporateEnquire = () => {
             course: GENERATIVE_AI_CORPORATE_PROGRAMME.course,
             programmePage: GENERATIVE_AI_CORPORATE_PROGRAMME.programmePage,
             channel: "corporate_page",
+            turnstileToken,
+            turnstileAction: TURNSTILE_ACTIONS.corporate,
           }),
         });
 
@@ -109,8 +119,16 @@ const CorporateEnquire = () => {
         sheetLogged = emailJson.sheetLogged === true;
         warning = emailJson.warning;
 
+        if (emailRes.status === 403) {
+          toast.error(emailJson?.error || "Please complete the captcha and try again.");
+          turnstileRef.current?.reset();
+          setSubmitting(false);
+          return;
+        }
+
         if (!emailRes.ok && !GSHEET_WEBHOOK_URL) {
           toast.error(emailJson?.error || "Could not send your enquiry. Please try again or email us directly.");
+          turnstileRef.current?.reset();
           setSubmitting(false);
           return;
         }
@@ -126,6 +144,7 @@ const CorporateEnquire = () => {
 
       if (!emailOk && !sheetLogged) {
         toast.error("Couldn't submit your enquiry. Please try again or WhatsApp us.");
+        turnstileRef.current?.reset();
         setSubmitting(false);
         return;
       }
@@ -152,6 +171,7 @@ const CorporateEnquire = () => {
       );
     } catch {
       setSubmitting(false);
+      turnstileRef.current?.reset();
       toast.error("Couldn't submit your enquiry. Please try again.");
     }
   };
@@ -299,6 +319,7 @@ const CorporateEnquire = () => {
                   />
                 </div>
               </div>
+              <TurnstileField ref={turnstileRef} action={TURNSTILE_ACTIONS.corporate} className="mb-5" />
               <button
                 type="submit"
                 className="group w-full inline-flex items-center justify-center gap-2 rounded-sm bg-success px-6 py-3.5 text-xs font-semibold uppercase tracking-wider text-obsidian transition-all hover:bg-success/90 hover:-translate-y-0.5"

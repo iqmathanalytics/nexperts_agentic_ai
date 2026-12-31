@@ -747,6 +747,8 @@ body{background:#070b14}
 
 
 </style>
+<link rel="preconnect" href="https://challenges.cloudflare.com" />
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
 
 </head>
 <body>
@@ -1255,6 +1257,7 @@ body{background:#070b14}
         <span style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#93c5fd;">Message (optional)</span>
         <textarea name="message" rows="3" placeholder="Your background / questions" style="padding:12px;border-radius:8px;border:1px solid rgba(148,163,184,.35);background:rgba(15,23,42,.65);color:#e2e8f0;outline:none;resize:vertical;"></textarea>
       </label>
+      <div id="vibe-enquiry-turnstile"></div>
 
       <button type="submit" id="vibe-enquiry-submit" style="margin-top:4px;background:linear-gradient(135deg,#22c55e,#4ade80);color:#052e16;border:none;border-radius:9px;padding:13px;font-weight:800;letter-spacing:.08em;font-size:12px;text-transform:uppercase;cursor:pointer;">
         Send Enquiry
@@ -1266,6 +1269,29 @@ body{background:#070b14}
 
 <script>
 const VIBE_ENQUIRY_API_PATH = '/api/send-enquiry-emails';
+const VIBE_TURNSTILE_SITE_KEY = '0x4AAAAAAHLPF6-zw4QoW9y0';
+const VIBE_TURNSTILE_ACTION = 'vibe_enquiry';
+let vibeTurnstileWidgetId = null;
+
+function renderVibeTurnstile(){
+  const container = document.getElementById('vibe-enquiry-turnstile');
+  if (!container || !window.turnstile || vibeTurnstileWidgetId !== null) return;
+  vibeTurnstileWidgetId = window.turnstile.render(container, {
+    sitekey: VIBE_TURNSTILE_SITE_KEY,
+    action: VIBE_TURNSTILE_ACTION,
+    theme: 'dark',
+    size: 'flexible'
+  });
+}
+
+function getVibeTurnstileToken(){
+  if (vibeTurnstileWidgetId === null || !window.turnstile) return '';
+  return window.turnstile.getResponse(vibeTurnstileWidgetId) || '';
+}
+
+function resetVibeTurnstile(){
+  if (vibeTurnstileWidgetId !== null && window.turnstile) window.turnstile.reset(vibeTurnstileWidgetId);
+}
 const VIBE_CHECKOUT_API_PATH = '/api/create-checkout-session';
 const VIBE_CHECKOUT_COURSE = 'vibe-coding-bootcamp';
 const GSHEET_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbz3a4g0cz4KXRlsjUpCAGOvrJLIhfdI-vWxmn9cmhWgSXovtrWTIaiHdRoJxa11WikC2w/exec';
@@ -1426,6 +1452,8 @@ function openVibeEnquiry(e){
   const modal=document.getElementById('vibe-enquiry-modal');
   modal.style.display='flex';
   document.body.style.overflow='hidden';
+  if (window.turnstile) renderVibeTurnstile();
+  else window.addEventListener('load', renderVibeTurnstile, { once: true });
 }
 function closeVibeEnquiry(){
   const modal=document.getElementById('vibe-enquiry-modal');
@@ -1457,6 +1485,14 @@ document.getElementById('vibe-enquiry-form').addEventListener('submit',async fun
     return;
   }
 
+  const turnstileToken = getVibeTurnstileToken();
+  if(!turnstileToken){
+    msg.style.display='block';
+    msg.style.color='#fca5a5';
+    msg.textContent='Please complete the captcha and try again.';
+    return;
+  }
+
   submitBtn.disabled=true;
   submitBtn.textContent='Sending...';
   msg.style.display='none';
@@ -1470,7 +1506,9 @@ document.getElementById('vibe-enquiry-form').addEventListener('submit',async fun
       source:window.location.href,
       course:'vibe-coding-bootcamp',
       programmePage:'Vibe Coding',
-      channel:'vibe_page'
+      channel:'vibe_page',
+      turnstileToken,
+      turnstileAction: VIBE_TURNSTILE_ACTION
     };
     const result = await postVibeEnquiry(payload);
     if(!result.ok){
@@ -1496,10 +1534,12 @@ document.getElementById('vibe-enquiry-form').addEventListener('submit',async fun
     msg.style.color='#86efac';
     msg.textContent='Thanks! Your enquiry is received. We will contact you within 24 hours.';
     form.reset();
+    resetVibeTurnstile();
   }catch(err){
     msg.style.display='block';
     msg.style.color='#fca5a5';
     msg.textContent=err.message || 'Could not submit enquiry. Please try again shortly.';
+    resetVibeTurnstile();
   }finally{
     submitBtn.disabled=false;
     submitBtn.textContent='Send Enquiry';

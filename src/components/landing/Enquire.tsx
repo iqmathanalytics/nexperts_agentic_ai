@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { AGENTIC_COHORT_SUMMARY, AGENTIC_COURSE_PRICE } from "@/lib/agentic-cohort";
@@ -7,6 +7,8 @@ import { GSHEET_WEBHOOK_URL, postToGsheetClient } from "@/lib/gsheet-client";
 import { normalizeMalaysiaPhone } from "@/lib/phone";
 import { AGENTIC_PROGRAMME } from "@/lib/programme-source";
 import { trackConversion, trackEvent } from "@/lib/analytics";
+import { TURNSTILE_ACTIONS } from "@/lib/turnstile";
+import TurnstileField, { type TurnstileFieldHandle } from "@/components/landing/TurnstileField";
 
 const MIN_LOADING_MS = 1100;
 
@@ -18,6 +20,7 @@ const enquiryEmailApiUrl = () => {
 const Enquire = () => {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  const turnstileRef = useRef<TurnstileFieldHandle>(null);
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -27,9 +30,14 @@ const Enquire = () => {
     const phone = normalizeMalaysiaPhone(phoneLocal);
     const email = String(fd.get("email") || "").trim();
     const message = String(fd.get("message") || "").trim();
+    const turnstileToken = turnstileRef.current?.getToken() || "";
 
     if (!name || !phone || !email.includes("@")) {
       toast.error("Please fill in your name, Malaysian mobile number, and a valid email.");
+      return;
+    }
+    if (!turnstileToken) {
+      toast.error("Please complete the captcha and try again.");
       return;
     }
 
@@ -53,6 +61,8 @@ const Enquire = () => {
           source: window.location.href,
           course: "agentic-ai-founding",
           programmePage: "Agentic AI",
+          turnstileToken,
+          turnstileAction: TURNSTILE_ACTIONS.agentic,
         }),
       });
 
@@ -66,6 +76,7 @@ const Enquire = () => {
       if (!emailRes.ok) {
         const msg = emailJson?.error || "Could not send your enquiry. Please try again or email us directly.";
         toast.error(msg);
+        turnstileRef.current?.reset();
         setSubmitting(false);
         return;
       }
@@ -104,6 +115,7 @@ const Enquire = () => {
       toast.success("Enquiry received — we'll be in touch within 24 hours.");
     } catch {
       setSubmitting(false);
+      turnstileRef.current?.reset();
       toast.error("Couldn't submit your enquiry. Please try again.");
     }
   };
@@ -254,6 +266,8 @@ const Enquire = () => {
                   />
                 </label>
               </div>
+
+              <TurnstileField ref={turnstileRef} action={TURNSTILE_ACTIONS.agentic} className="mt-5" />
 
               <button
                 type="submit"
