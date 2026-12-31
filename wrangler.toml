@@ -16,10 +16,8 @@
 #   SITE_PUBLIC_URL — optional canonical site for CTA links in emails
 #   TURNSTILE_SECRET — Cloudflare Turnstile secret (never expose to the browser)
 #   TURNSTILE_HOSTNAMES — production frontend hosts, e.g. nexpertsai.com,www.nexpertsai.com
+#     Set TURNSTILE_HOSTNAMES in the Pages dashboard only. Do not also define it in [vars].
 name = "agentic-ai-launchpad"
 compatibility_date = "2024-11-01"
 pages_build_output_dir = "dist"
-
-[vars]
-TURNSTILE_HOSTNAMES = "nexpertsai.com,www.nexpertsai.com"
 
